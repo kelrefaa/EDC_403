@@ -445,10 +445,42 @@ save(fig, "05_combined_precision_recall.png")
 
 
 # 6. ER SCAFFOLD CONFUSION MATRICES
+
 fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
 
 for ax, model in zip(axes, ["Morgan + RF", "Fine-tuned ChemBERTa"]):
-    y, predicted = decisions["er", "scaffold", model]
+
+    if model == "Morgan + RF":
+
+        # Match the threshold selection used in train_baseline.py
+        df = tables["er", "baseline"]
+
+        val = df[df["scaffold_split"] == "val"]
+        test = df[df["scaffold_split"] == "test"]
+
+        y_val = val["label"].to_numpy()
+        s_val = val["rf_score_scaffold"].to_numpy()
+
+        y = test["label"].to_numpy()
+        scores = test["rf_score_scaffold"].to_numpy()
+
+        best_t, best_f2 = 0.5, -1
+
+        for t in np.unique(np.round(s_val, 4)):
+            f2 = fbeta_score(
+                y_val, s_val >= t,
+                beta=2, zero_division=0
+            )
+
+            if f2 > best_f2:
+                best_t, best_f2 = t, f2
+
+        predicted = scores >= best_t
+
+    else:
+        # Preserve original fine-tuned ChemBERTa predictions
+        y, predicted = decisions["er", "scaffold", model]
+
     matrix = confusion_matrix(y, predicted, labels=[0, 1])
 
     display = ConfusionMatrixDisplay(
@@ -460,7 +492,7 @@ for ax, model in zip(axes, ["Morgan + RF", "Fine-tuned ChemBERTa"]):
         cmap="Blues",
         colorbar=False,
         values_format="d",
-        im_kw={"vmin": 0, "vmax": 384}
+        im_kw={"vmin": 0, "vmax": 395}
     )
 
     # Add outcome names to displayed counts
